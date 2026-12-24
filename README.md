@@ -67,6 +67,7 @@ python3 scripts/05-prefill-quality.py
 | 文档 | 内容 |
 | --- | --- |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | 逐步部署实录，含每个参数的取舍理由 |
+| [docs/OPERATIONS.md](docs/OPERATIONS.md) | **日常运维手册**：启停/重启/改参数/key 管理，照抄即可 |
 | [docs/PITFALLS.md](docs/PITFALLS.md) | **11 个坑**的现象/原因/解决，移植前必读 |
 | [docs/BENCHMARK.md](docs/BENCHMARK.md) | 实测数据、显存拆解、A/B 调优实验 |
 
