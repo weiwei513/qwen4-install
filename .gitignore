@@ -1,0 +1,17 @@
+# 模型与运行时产物（几十 GB，绝不入库）
+*.strata
+*.gguf
+*.part
+*.part.*
+*.safetensors
+
+# 本地跑出来的临时日志
+*.log
+logs/
+
+# 系统/编辑器
+.DS_Store
+__pycache__/
+*.pyc
+.vscode/
+.idea/
