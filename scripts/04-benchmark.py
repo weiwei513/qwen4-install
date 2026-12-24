@@ -13,6 +13,7 @@
 
 import argparse
 import json
+import os
 import re
 import statistics
 import subprocess
@@ -22,6 +23,7 @@ import urllib.request
 
 STOP = threading.Event()
 SAMPLES = []
+AUTH = {}  # 服务端开启 --api-key 时由 main() 填充
 
 
 def sample_mem():
@@ -52,14 +54,15 @@ def post(base, path, payload, timeout=1800):
     req = urllib.request.Request(
         base.rstrip("/") + path,
         data=json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", **AUTH},
         method="POST")
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode())
 
 
 def get(base, path, timeout=30):
-    with urllib.request.urlopen(base.rstrip("/") + path, timeout=timeout) as r:
+    req = urllib.request.Request(base.rstrip("/") + path, headers=AUTH)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read().decode()
 
 
@@ -82,7 +85,13 @@ def main():
     ap.add_argument("--base", default="http://127.0.0.1:8080")
     ap.add_argument("--model", required=True)
     ap.add_argument("--runs", type=int, default=3)
+    ap.add_argument("--api-key", default=os.environ.get("STRATA_API_KEY"),
+                    help="服务端开了 --api-key 时必填；也可用环境变量 STRATA_API_KEY")
     args = ap.parse_args()
+
+    global AUTH
+    if args.api_key:
+        AUTH = {"Authorization": f"Bearer {args.api_key}"}
 
     print("== /health ==")
     print(get(args.base, "/health")[:400])
