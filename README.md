@@ -67,7 +67,7 @@ python3 scripts/05-prefill-quality.py
 | 文档 | 内容 |
 | --- | --- |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | 逐步部署实录，含每个参数的取舍理由 |
-| [docs/PITFALLS.md](docs/PITFALLS.md) | **10 个坑**的现象/原因/解决，移植前必读 |
+| [docs/PITFALLS.md](docs/PITFALLS.md) | **11 个坑**的现象/原因/解决，移植前必读 |
 | [docs/BENCHMARK.md](docs/BENCHMARK.md) | 实测数据、显存拆解、A/B 调优实验 |
 
 ## 最少要记住的三件事
