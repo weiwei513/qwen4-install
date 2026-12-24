@@ -358,3 +358,68 @@ setsid nohup strata launch ... --no-tui --yes > ~/strata-deploy.log 2>&1 &
 
 `setsid` 让它脱离当前会话，`nohup` 忽略 SIGHUP。断了重连继续看 `tail -f`。
 好在 Strata 支持断点续传，真被杀了重跑也能接着下。
+
+---
+
+## 坑 11：换个框架做对比，结果那个框架根本不支持这块卡
+
+**背景**
+
+部署完 Strata 后，想做一次"同模型同硬件"的框架横向对比，选定的对照框架是
+[Basalt](https://github.com/jesdga95/basalt)。评估结论：**在这台机器上无法部署**，
+不是配置问题，是架构硬限制。
+
+**核实到的事实**
+
+| 项 | 结论 | 依据 |
+| --- | --- | --- |
+| 项目性质 | 是 **Strata 的 fork**，MIT | README 的 Credits 段原文："Strata, the project Basalt forks (MIT)" |
+| 支持的 GPU | **只有 Blackwell**：x64 为 sm_120，Arm64（DGX Spark / RTX Spark）为 sm_121 | README「Requirements」 |
+| 是否支持其他架构 | 明确不支持，唯一的 sm_89 例外是多卡 peer 角色且主卡必须是 Blackwell | `docs/platforms.md` 原文："every other path and every other architecture is Blackwell-only" |
+| 权重格式 | Qwen4-35B-A3B 的包 `Qwen4-35B-A3B-NVFP4.basalt` 专家为 **NVFP4**，dense int8，超连接 FP8(E4M3) | `docs/models/qwen4-35b-a3b.md` |
+| 本机 GPU | RTX 4070 SUPER，**compute capability 8.9（sm_89, Ada）** | `nvidia-smi --query-gpu=compute_cap` |
+
+**为什么三重不通**
+
+1. **内核层**：Basalt 只生成 sm_120 / sm_121 的 kernel，sm_89 编译不出可用内核。
+2. **权重层**：NVFP4 专家依赖 Blackwell 的 NVFP4 张量核心，Ada 没有这个单元。
+   就算强行编译通过，也只会退化成慢到不可用的软件路径。
+3. **并行层**：`-DPEER_ADA=ON` 确实允许一张 sm_89 卡当 peer，但前提是**主卡必须是
+   Blackwell**。单张 Ada 卡凑不出这个组合。
+
+**核实方式**（三步，几分钟）
+
+```bash
+# 1. 本机真实的 compute capability —— 这是唯一的判断依据，不要看型号猜
+nvidia-smi --query-gpu=name,compute_cap,driver_version --format=csv
+# NVIDIA GeForce RTX 4070 SUPER, 8.9, 580.196.07
+
+# 2. 框架 README 的 Requirements 段（找 "compute capability" / "sm_"）
+#    Basalt: NVIDIA Blackwell GPU (compute capability 12.0)
+
+# 3. 框架的 docs/platforms.md，看有没有 "only" / "every other architecture" 这类兜底句
+```
+
+**结论**
+
+这台机器上不存在 Basalt 的可用部署路径。`docs/BENCHMARK.md` 里的实测数据只代表 Strata，
+不能外推到 Basalt；两者虽然同源，但 Basalt 为 Blackwell 重写了内核和量化方案，
+在 sm_89 上的表现无从测量。
+
+**这条留作提醒：选框架先查 compute capability，再谈参数调优。** 具体做法：
+
+1. **先量硬件**：`nvidia-smi --query-gpu=compute_cap`，拿到 `8.9` 这种硬数字。
+   不要用 "4070 SUPER 不新不旧" 这种印象代替。
+2. **再查框架门槛**：在目标仓库里搜三处——README 的 Requirements、`docs/platforms*`、
+   构建系统里的 CUDA arch 列表（`CMAKE_CUDA_ARCHITECTURES` / `-gencode arch=compute_xx`）。
+   出现 `only`、`Blackwell-only`、`requires sm_xx` 这类措辞，就是硬门槛，不是建议。
+3. **注意架构代际 ≠ 版本号**：sm_89 → sm_120 中间隔了一整代，
+   驱动版本够新（本机 580 满足 R580 分支）也补不回来。
+4. **注意量化格式绑硬件**：NVFP4 / FP8 / FP4 这类格式要求对应的张量核心，
+   在旧架构上没有高效路径。看到权重包名里带 NVFP4、MXFP8，就要顺手核对卡的架构。
+5. **确认没有绕路**：多卡 peer、CPU 回退、独立 build 分支这些"例外条款"，
+   要看清前提条件（Basalt 的 peer 模式就要求主卡是 Blackwell）。
+
+**正确的处理方式**：不要为了让流程"跑通"就偷偷换成别的框架。把核实到的事实
+（本机 sm_89、框架要 sm_120、权重是 NVFP4 依赖 Blackwell）报告出来，由需求方决定
+是换机器、换对照框架，还是就此打住。本项目最终选择了**打住**，不做虚假对比。
